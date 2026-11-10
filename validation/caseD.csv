@@ -1,0 +1,7 @@
+# V0 on road from 0 (25 m/s); tasks at 1 and 2; UAV at 3 meets V0 (gap 425 m < 500) -> task 0 via UAV
+# V0 reaches RSU at 40 (must NOT take task 1); V1 (spawn 10) reaches RSU at 50 -> takes task 1
+VEHICLE,0,25,100000000,1
+TASK,1,100000000,50
+TASK,2,100000000,50
+UAV,3,30
+VEHICLE,10,25,100000000,1

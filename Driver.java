@@ -39,11 +39,55 @@ public class Driver {
         boolean all = exp.equals("all");
 
         if (all || exp.equals("pc"))     expPc();       // Fig 3(a)
-//        if (all || exp.equals("muV"))    expMuV();      // Fig 3(b)
-//        if (all || exp.equals("cmax"))   expCmax();     // Fig 3(c)
-//        if (all || exp.equals("lambda")) expLambda();   // Fig 5(a,b)
-//        if (all || exp.equals("muVload"))expMuVLoad();  // Fig 4(c), Fig 6
+        if (all || exp.equals("muV"))    expMuV();      // Fig 3(b)
+        if (all || exp.equals("cmax"))   expCmax();     // Fig 3(c)
+        if (all || exp.equals("lambda")) expLambda();   // Fig 5(a,b)
+        if (all || exp.equals("muVload"))expMuVLoad();  // Fig 4(c), Fig 6
+
+        // Validation Cases
+        // Case C
+        if (exp.equals("caseC")) runPair("caseC_zeroUAV", 0,
+                1, 0.2777, 24.78, 7.434,     // pc, muV, speed mean/std
+                0.3, 300_000_000L,           // lambda_t, C_max
+                0.0, 35, 10.5);              // UAV rate = 0
+
+        // CaseE
+        if (exp.equals("caseE")) {
+            for (int shift = 0; shift <= 1; shift++) {
+                Simulator.deadlineSeedShift = shift;
+                runPair("caseE_deadlinesOnly", shift,      // x = which deadline realization
+                        1, 0.2777, 24.78, 7.434,
+                        0.3, 300_000_000L,                 // medium load
+                        0.03, 35, 10.5);                   // UAVs ON
+            }
+            Simulator.deadlineSeedShift = 0;
+        }
+
+        if (exp.equals("caseA")) runScripted("caseA", "validation/caseA.csv", false);
+        if (exp.equals("caseB")) runScripted("caseB", "validation/caseB.csv", false);
+        if (exp.equals("caseD")) runScripted("caseD", "validation/caseD.csv", true);
+
+        if (exp.equals("deadlines")) {
+            Simulator.deadlineRng = new java.util.Random(BASE_SEED + 3);
+            try (java.io.PrintWriter w = new java.io.PrintWriter("Results/deadlines.csv")) {
+                w.println("deadline");
+                for (int i = 0; i < 100_000; i++) w.println(Simulator.sampleDeadline());
+            } catch (java.io.IOException e) { throw new RuntimeException(e); }
+        }
+
+        if (exp.equals("uavRate")) {
+            double[] rates = {0, 0.01, 0.02, 0.03, 0.05, 0.1};
+            for (double r : rates)
+                runPair("S2_uavRate", r, 1, 0.2777, 24.78, 7.434, 0.2, 300_000_000L, r, 35, 10.5);
+        }
+        if (exp.equals("uavSpeed")) {
+            double[] speeds = {25, 30, 35, 40, 45, 50};
+            for (double s : speeds)
+                runPair("S2_uavSpeed", s, 1, 0.2777, 24.78, 7.434, 0.2, 300_000_000L, 0.03, s, 0);
+        }
     }
+
+
 
     // EXP 1: Varying Probability of cooperation.
     public static void expPc() {
@@ -121,5 +165,14 @@ public class Driver {
                         0.03, 35, 10.5);                                    // UAV (nominal)
             }
         }
+    }
+
+    static void runScripted(String name, String file, boolean uav) {
+        Simulator.scriptFile = file;  Simulator.verbose = true;
+        Simulator.experiment = name;  Simulator.xValue = 0; Simulator.rep = 0; Simulator.seed = BASE_SEED;
+        Simulator.useUAV = uav;       Simulator.scenario = uav ? "uav" : "base";
+        // rates below are unused for arrivals; speed mean/std must be valid (constructors draw a speed first)
+        new Simulator().start(1, 0.2777, 24.78, 7.434, 0.1, 300_000_000L, 0.03, 35, 10.5, Simulator.toVary.PC);
+        Simulator.scriptFile = null;  Simulator.verbose = false; Simulator.maxNumTasks = 100_000L;
     }
 } 

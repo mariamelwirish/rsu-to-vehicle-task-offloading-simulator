@@ -22,6 +22,12 @@ public class Simulator {
     static boolean verbose = true;
     static void log(String s) { if (verbose) System.out.println(s); }
     static long tasksRescuedByUAV = 0;
+    static double totalBufferingDelay = 0.0;   // sum of (release - arrival) over released tasks
+    static long duplicateAllocations = 0;   // vehicle received a 2nd task (must stay 0 under single release)
+    static long completionTimely = 0;      // finished computing before arrival + deadline
+    static long returnTimely = 0;          // result back at RSU before arrival + deadline
+    static double totalResponseTime = 0.0; // sum of (result return - arrival)
+    static String scriptFile = null;
 
     enum toVary{
         PC,
@@ -33,7 +39,9 @@ public class Simulator {
 
 //    static Random rng = new Random(12345);
     static long seed = 12345;
-    static Random taskRng, vehicleRng, uavRng;
+    static Random taskRng, vehicleRng, uavRng, deadlineRng;
+    static long deadlineSeedShift = 0;
+    static double deadlineRate = 1.0 / 20.0;
 
     // Vehicle-related data.
     static double minVehicleSpeed = 10.0;
@@ -124,24 +132,52 @@ public class Simulator {
         Simulator.parameterToVary = parameterToVary;
 
         EventScheduler eventScheduler = new EventScheduler();
-        eventScheduler.initialize();
+        if (scriptFile != null) {
+            try { eventScheduler.initializeFromScript(scriptFile); }
+            catch (java.io.IOException e) { throw new RuntimeException(e); }
+        } else {
+            eventScheduler.initialize();
+        }
 
         Event currentEvent = eventScheduler.processNextEvent();
         double previousEventTime = 0.0;
 
         rsu = new RSU(rsuBufferCapacity, rsuCoverageRange, RSU.SchedulingPolicy.FCFS, false);
 
-        while(!eventScheduler.isEmpty()) {
+        while(currentEvent != null) {
             currentTime = currentEvent.time;
+            if (verbose) {
+                Task hol = rsu.getHoLTask();
+                System.out.printf("TRACE t=%8.3f %-22s veh=%s uav=%s | buffer=%d HoL=%s | adm=%d rel=%d (uav %d) exp=%d%n",
+                        currentTime, currentEvent.type,
+                        currentEvent.vehicle == null ? "-" : currentEvent.vehicle.id,
+                        currentEvent.uav == null ? "-" : currentEvent.uav.id,
+                        rsu.getBufferSize(), hol == null ? "-" : hol.id,
+                        tasksAdmitted, tasksOffloaded, tasksOffloadedViaUAV, tasksExpired);
+            }
             areaUnderCurveNs += rsu.getBufferSize() * (currentEvent.time - previousEventTime); // DOUBLE CHECK THAT!!
             if (currentEvent.type == Event.EventType.TASK_ARRIVAL) {
-                double time = currentEvent.time;
-                long taskSize = minTaskSize + (long)(taskRng.nextDouble() * (maxTaskSize - minTaskSize));
-                // long taskDeadline = (long) (minTaskDeadline + (long)(rng.nextDouble() * (maxTaskDeadline - minTaskDeadline)));
+                long taskSize; double taskDeadline;
+                if (currentEvent.data != null) {
+                    taskSize = (long) currentEvent.data[0];
+                    taskDeadline = currentEvent.data[1];
+                } else {
+                    taskSize = minTaskSize + (long)(taskRng.nextDouble() * (maxTaskSize - minTaskSize));
+//                    double u = deadlineRng.nextDouble();
+//                    taskDeadline = -Math.log(1.0 - u * (1.0 - Math.exp(-deadlineRate * maxTaskDeadline))) / deadlineRate;
+                    taskDeadline = sampleDeadline();
+                }
 
-                double taskDeadlineRate = 1.0 / 20.0; 
-                double u = taskRng.nextDouble();
-                double taskDeadline = -Math.log(1.0 - u * (1.0 - Math.exp(-taskDeadlineRate * maxTaskDeadline))) / taskDeadlineRate;
+                double time = currentEvent.time;
+//                long taskSize = minTaskSize + (long)(taskRng.nextDouble() * (maxTaskSize - minTaskSize));
+//                // long taskDeadline = (long) (minTaskDeadline + (long)(rng.nextDouble() * (maxTaskDeadline - minTaskDeadline)));
+//
+////                double taskDeadlineRate = 1.0 / 20.0;
+////                double u = taskRng.nextDouble();
+////                double taskDeadline = -Math.log(1.0 - u * (1.0 - Math.exp(-taskDeadlineRate * maxTaskDeadline))) / taskDeadlineRate;
+//
+//                double u = deadlineRng.nextDouble();
+//                double taskDeadline = -Math.log(1.0 - u * (1.0 - Math.exp(-deadlineRate * maxTaskDeadline))) / deadlineRate;
 
                 Task newTask = new Task(time, taskSize, taskDeadline);
                 log("MC = " + String.format("%.3f", currentTime)  + " Task " + newTask.id + " arrived to the System. Deadline = " + newTask.deadline + ". Expiry Time = " + newTask.expiryTime);
@@ -156,10 +192,21 @@ public class Simulator {
                 }
             } else if(currentEvent.type == Event.EventType.VEHICLE_ARRIVAL) {
                 double time = currentEvent.time;
-                long taskProcessingCapacity = minTaskProcessingCapacity + (long)(vehicleRng.nextDouble() * (maxTaskProcessingCapacity - minTaskProcessingCapacity));
-                boolean isCooperative = (probabilityOfCooperation == 1.0 ? true: vehicleRng.nextDouble() < probabilityOfCooperation);
 
+                long taskProcessingCapacity; boolean isCooperative;
+                if (currentEvent.data != null) {
+                    taskProcessingCapacity = (long) currentEvent.data[1];
+                    isCooperative = currentEvent.data[2] == 1;
+                } else {
+                     taskProcessingCapacity = minTaskProcessingCapacity + (long)(vehicleRng.nextDouble() * (maxTaskProcessingCapacity - minTaskProcessingCapacity));
+                     isCooperative = (probabilityOfCooperation == 1.0 ? true: vehicleRng.nextDouble() < probabilityOfCooperation);
+
+                }
                 Vehicle newVehicle = new Vehicle(time, taskProcessingCapacity, isCooperative);
+                if (currentEvent.data != null) newVehicle.speed = currentEvent.data[0];
+
+
+//                Vehicle newVehicle = new Vehicle(time, taskProcessingCapacity, isCooperative);
                 totalVehicles++;
 
                 activeVehicles.add(newVehicle);
@@ -219,6 +266,9 @@ public class Simulator {
                 double time = currentEvent.time;
 
                 UAV newUAV = new UAV(time, uavCoverageRange);
+                if (currentEvent.data != null) { newUAV.speed = currentEvent.data[0]; newUAV.stopTime = newUAV.getStopTime(); }
+
+//                UAV newUAV = new UAV(time, uavCoverageRange);
                 totalUAVs++;
                 activeUAVs.add(newUAV);
 
@@ -312,6 +362,7 @@ public class Simulator {
         double mu = tasksOffloaded / totalSimulationTime;
         System.out.println("mu = " + mu);
 
+
         // System.out.println("Area under the curve (buffer size): " + String.format("%10.5f", Simulator.areaUnderCurveNs) + " task-seconds");
 
 //        if(Simulator.parameterToVary == toVary.PC) {
@@ -371,14 +422,38 @@ public class Simulator {
         double pe = (double) tasksExpired / tasksAdmitted;
         double Nt = areaUnderCurveNs / totalSimulationTime;
         double Qt = Nt / (taskArrivalRate * pa);              // Little's law (paper Eq. 21)
-        double uavShare = (double) tasksRescuedByUAV / tasksOffloaded;                          // unique to UAV
-        double rescuedShare = (double) tasksRescuedByUAV / tasksOffloaded;
+        double uavRouteShare = (double) tasksOffloadedViaUAV / tasksOffloaded; // UAV-route releases / all releases
+        double rescuedShare  = (double) tasksRescuedByUAV   / tasksOffloaded; // UAV releases that would NOT fit the direct window
         double attemptsPerVehicle = (double) releaseAttempts / releaseOpportunities;
+        double QtMeasured = totalBufferingDelay / tasksOffloaded;
+
+        long released       = tasksOffloaded;
+        long releasedUAV    = tasksOffloadedViaUAV;
+        long releasedDirect = released - releasedUAV;
+        long stillBuffered  = rsu.getBufferSize();
+        long timely         = released - tasksExpired;          // released before their deadline
+        double throughput   = released / totalSimulationTime;   // tasks/s
+        if (totalTasks != tasksAdmitted + tasksDropped)
+            System.out.println("WARNING: offered != admitted + rejected");
+        if (tasksAdmitted != released + stillBuffered)
+            System.out.println("WARNING: admitted != released + stillBuffered");
+        if (duplicateAllocations > 0)
+            System.out.println("WARNING: a vehicle received more than one task");
+        double meanResponse = totalResponseTime / tasksOffloaded;   // arrival -> result back at RSU
 
         writeCsvRow("Results/" + experiment + ".csv",
-                "scenario,x,rep,pr,Ts,pa,pb,pe,Nt,Qt,uavShare,attemptsPerVehicle",
+                "scenario,x,rep,pr,Ts,pa,pb,pe,Nt,Qt,QtMeasured,uavRouteShare,rescuedShare,attemptsPerVehicle,"
+
+                        + "offered,admitted,rejected,released,releasedDirect,releasedUAV,stillBuffered,expired,timely,"
+                        + "duplicateAllocations,vehicles,occupancyIntegral,simTime,throughput,completionTimely,returnTimely,meanResponse",
                 scenario + "," + xValue + "," + rep + "," + pr + "," + Ts + "," + pa + "," + (1 - pa) + ","
-                        + pe + "," + Nt + "," + Qt + "," + uavShare + "," + attemptsPerVehicle);
+                        + pe + "," + Nt + "," + Qt + "," + QtMeasured + "," + uavRouteShare + "," + rescuedShare + "," + attemptsPerVehicle
+
+                        + "," + totalTasks + "," + tasksAdmitted + "," + tasksDropped + "," + released
+                        + "," + releasedDirect + "," + releasedUAV + "," + stillBuffered + "," + tasksExpired + "," + timely
+                        + "," + duplicateAllocations + "," + totalVehicles + "," + areaUnderCurveNs
+                        + "," + totalSimulationTime + "," + throughput + "," + completionTimely + "," + returnTimely + "," + meanResponse
+            );
     }
 
     private void writeCsvRow(String fileName, String header, String row) {
@@ -418,9 +493,19 @@ public class Simulator {
         taskRng = new Random(seed);
         vehicleRng = new Random(seed + 1);
         uavRng = new Random(seed + 2);
+        deadlineRng = new Random(seed + 3 + deadlineSeedShift);
         tasksOffloadedViaUAV = 0;
         releaseAttempts = 0;
         tasksRescuedByUAV = 0;
+        totalBufferingDelay = 0.0;
+        duplicateAllocations = 0;
+        completionTimely = 0;
+        returnTimely = 0;
+        totalResponseTime = 0.0;
+    }
 
+    static double sampleDeadline() {   // inverse-CDF sampling of the truncated exponential, Eq. (6)
+        double u = deadlineRng.nextDouble();
+        return -Math.log(1.0 - u * (1.0 - Math.exp(-deadlineRate * maxTaskDeadline))) / deadlineRate;
     }
 }

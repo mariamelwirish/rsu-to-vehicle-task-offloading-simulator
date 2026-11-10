@@ -8,9 +8,9 @@ end
 data = readtable(file, 'TextType', 'string');
 
 % ---------- What to plot ----------
-metrics = {'pr', 'Ts', 'pb', 'pe', 'Nt', 'Qt', 'uavShare', 'attemptsPerVehicle'};
+metrics = {'pr', 'Ts', 'pb', 'pe', 'Nt', 'Qt', 'uavRouteShare', 'rescuedShare', 'attemptsPerVehicle'};
 yLabels = {'p_r', 'T_S (s)', 'p_b', 'p_e', 'N_t (tasks)', 'Q_t (s)', ...
-           'UAV share of releases', 'Offers per vehicle'};
+           'UAV-assisted release share', 'Rescued share of releases', 'Offers per vehicle'};
 scenarios  = ["base", "uav"];
 legendText = {'Baseline (no UAV)', 'With UAV'};
 markers    = {'-o', '-s'};

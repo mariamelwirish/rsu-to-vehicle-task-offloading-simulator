@@ -1,0 +1,4 @@
+# task at 50 (deadline 2 -> expires 52); V0 non-cooperative reaches RSU at 53; V1 feasible reaches RSU at 56
+TASK,50,100000000,2
+VEHICLE,33,50,100000000,0
+VEHICLE,36,50,100000000,1

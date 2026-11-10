@@ -1,4 +1,6 @@
 public class Event {
+    double[] data;   // scripted attributes
+
     enum EventType {VEHICLE_ARRIVAL, TASK_ARRIVAL, UAV_ARRIVAL, VEHICLE_UAV_ENTRANCE, VEHICLE_RSU_ENTRANCE, UAV_LEAVE}
 
     public static final Event.EventType EventType = null; 

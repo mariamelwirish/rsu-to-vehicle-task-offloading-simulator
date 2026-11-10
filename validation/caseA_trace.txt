@@ -1,0 +1,35 @@
+------------------------------------------------------------------------------------------------------------------------
+   RSU To Vehicle Offloading Simulator   
+------------------------------------------------------------------------------------------------------------------------
+Simulation Parameters:
+  Max Tasks: 100000
+  RSU Buffer Capacity: 50
+  RSU Coverage Range: 1000.0 m
+  Vehicle Arrival Rate: 0.2777 vehicles/s
+  Task Arrival Rate: 0.1 tasks/s
+------------------------------------------------------------------------------------------------------------------------
+Simultion Starting...
+TRACE t=  33.000 VEHICLE_ARRIVAL        veh=- uav=- | buffer=0 HoL=- | adm=0 rel=0 (uav 0) exp=0
+MC = 33.000 Vehicle 0 arrived on the road.
+TRACE t=  36.000 VEHICLE_ARRIVAL        veh=- uav=- | buffer=0 HoL=- | adm=0 rel=0 (uav 0) exp=0
+MC = 36.000 Vehicle 1 arrived on the road.
+TRACE t=  50.000 TASK_ARRIVAL           veh=- uav=- | buffer=0 HoL=- | adm=0 rel=0 (uav 0) exp=0
+MC = 50.000 Task 0 arrived to the System. Deadline = 2.0. Expiry Time = 52.0
+TRACE t=  53.000 VEHICLE_RSU_ENTRANCE   veh=0 uav=- | buffer=1 HoL=0 | adm=1 rel=0 (uav 0) exp=0
+MC = 53.000 Vehicle 0 enters RSU's Coverage Range now!
+TRACE t=  56.000 VEHICLE_RSU_ENTRANCE   veh=1 uav=- | buffer=1 HoL=0 | adm=1 rel=0 (uav 0) exp=0
+MC = 56.000 Vehicle 1 enters RSU's Coverage Range now!
+MC = 56.000 RSU offloaded #Task 0 to #Vehicle 1, queue time = 0.00000, service time = 6.00000
+Simulation Ending.... 
+------------------------------------------------------------------------------------------------------------------------
+Simulation Metrics:
+Total simulation time:   56.00000 seconds
+Total tasks generated: 1
+Total tasks admitted to RSU buffer: 1
+Total tasks offloaded to vehicles: 1
+Total tasks expired: 1
+Total tasks dropped: 0
+Total vehicles generated: 2
+Total release opportunities: 2
+Total UAVs: 0
+mu = 0.017857142857142856

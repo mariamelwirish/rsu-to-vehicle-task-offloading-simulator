@@ -41,6 +41,10 @@ class Vehicle {
         //     this.arrivalTime, this.id, (isCooperative ? " cooperative" : " non-cooperative"), 
         //     this.processingCapacity, this.speed, this.speed, this.residenceTime, this.departureTime));
     }
+
+    double rsuEntryTime() {
+        return arrivalTime + (arrivalLocation - Simulator.rsuCoverageRange / 2) / speed;
+    }
     
     double generateSpeed() {
         double speed;
@@ -173,6 +177,7 @@ class RSU {
     }
 
     void offloadTaskToVehicle(Task task, Vehicle vehicle) {
+        if (vehicle.isServed) Simulator.duplicateAllocations++;
         buffer.remove(task); 
         task.vehicleId = vehicle.id;
         task.releaseTime = Simulator.currentTime;
@@ -185,6 +190,13 @@ class RSU {
         Simulator.totalServiceTime += task.serviceTime;
         vehicle.remainingProcessingCapacity -= task.size;
         vehicle.isServed = true;
+        Simulator.totalBufferingDelay += task.releaseTime - task.arrivalTime;
+        double completion = task.releaseTime + (double) task.size / vehicle.processingCapacity;
+        double returned   = Math.max(completion, vehicle.rsuEntryTime());   // no direct return before entering coverage
+        if (completion <= task.expiryTime) Simulator.completionTimely++;
+        if (returned   <= task.expiryTime) Simulator.returnTimely++;
+        Simulator.totalResponseTime += returned - task.arrivalTime;
+
 
         // System.out.println(String.format("MC = %10.5f: #Task %d offloaded to #Vehicle %d, queue time = %.5f, service time = %.5f", 
         //     task.releaseTime, task.id, vehicle.id, task.queueTime, task.serviceTime));

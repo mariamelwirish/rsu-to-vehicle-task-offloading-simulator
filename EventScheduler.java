@@ -21,7 +21,7 @@ public class EventScheduler {
         eventQueue.add(new Event(this.events, Event.EventType.TASK_ARRIVAL, firstTaskArrival));
         this.events++;
 
-        if(Simulator.useUAV) {
+        if(Simulator.useUAV && Simulator.UAVArrivalRate > 0) {
             double firstUAVArrival = Metrics.exp(Simulator.uavRng, Simulator.UAVArrivalRate);
             eventQueue.add(new Event(this.events, Event.EventType.UAV_ARRIVAL, firstUAVArrival));
             this.events++;
@@ -52,6 +52,8 @@ public class EventScheduler {
 
     Event processNextEvent() {
         Event nextEvent = eventQueue.poll();
+//        if (nextEvent == null) return null;
+        if (Simulator.scriptFile != null) return nextEvent;   // scripted: no automatic next arrivals
 
         if(nextEvent.type == Event.EventType.TASK_ARRIVAL && (Simulator.totalTasks + 1) < Simulator.maxNumTasks) {
             scheduleNextTaskArrival(nextEvent);
@@ -59,8 +61,24 @@ public class EventScheduler {
             scheduleNextVehicleArrival(nextEvent);
         } else if (nextEvent.type == Event.EventType.UAV_ARRIVAL && ((Simulator.totalTasks + 1) < Simulator.maxNumTasks || !Simulator.rsu.isBufferEmpty())) {
             scheduleNextUAVArrival(nextEvent);
-        } 
+        }
 
         return nextEvent;
+    }
+
+    void initializeFromScript(String file) throws java.io.IOException {
+        long tasks = 0;
+        for (String line : java.nio.file.Files.readAllLines(java.nio.file.Paths.get(file))) {
+            line = line.trim();
+            if (line.isEmpty() || line.startsWith("#")) continue;
+            String[] p = line.split(",");
+            Event.EventType type = Event.EventType.valueOf(p[0].trim() + "_ARRIVAL");
+            Event e = new Event(events++, type, Double.parseDouble(p[1].trim()));
+            e.data = new double[p.length - 2];
+            for (int i = 2; i < p.length; i++) e.data[i - 2] = Double.parseDouble(p[i].trim());
+            eventQueue.add(e);
+            if (type == Event.EventType.TASK_ARRIVAL) tasks++;
+        }
+        Simulator.maxNumTasks = tasks;   // run ends after the scripted tasks are cleared
     }
 }
